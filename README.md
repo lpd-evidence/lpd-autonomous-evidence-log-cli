@@ -5,6 +5,20 @@ Local agent to seal logs and files with LPD on a schedule.
 - Local user guide: [docs/CLI-LOCAL-USER.md](docs/CLI-LOCAL-USER.md)
 - Claude Desktop MCP package guide: [docs/MCP-CLAUDE-DESKTOP.md](docs/MCP-CLAUDE-DESKTOP.md)
 
+## Quick setup
+
+```bash
+wget -O lpd-cli-setup.sh https://raw.githubusercontent.com/lpd-evidence/lpd-autonomous-evidence-log-cli/main/lpd-cli-setup.sh
+bash lpd-cli-setup.sh
+```
+
+The script asks for the API key, log file, project, interval and seal mode. It
+writes the config and env file, runs a dry test and can install a systemd user
+service.
+
+The official copy is at `https://laprueba.digital/mcp/download/lpd-cli-setup.sh`
+once published.
+
 ## From GitHub
 
 ```bash
