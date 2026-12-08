@@ -28,8 +28,10 @@ transaction and, in `mcp` mode, the agent JWS and a verification URL.
 
 ## Requirements
 
+Get the API key first at https://laprueba.digital/en/enterprise/. The setup script asks for it.
+
 - Node.js 20 or newer.
-- An LPD API key.
+- An LPD for Business account and API key.
 - Read access to the log file you want to seal.
 - Write access to a data directory owned by your user.
 

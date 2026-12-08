@@ -49,6 +49,9 @@ expand_home() {
 say "LPD Autonomous Evidence Log CLI setup"
 say "Only hashes leave the machine. The log content stays local."
 say ""
+say "Before you start, get an LPD API key at:"
+say "https://laprueba.digital/en/enterprise/"
+say ""
 
 command -v node >/dev/null 2>&1 || err "Node.js was not found. Install Node.js 20 or newer."
 NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"

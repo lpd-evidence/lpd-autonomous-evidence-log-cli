@@ -5,6 +5,14 @@ Local agent to seal logs and files with LPD on a schedule.
 - Local user guide: [docs/CLI-LOCAL-USER.md](docs/CLI-LOCAL-USER.md)
 - Claude Desktop MCP package guide: [docs/MCP-CLAUDE-DESKTOP.md](docs/MCP-CLAUDE-DESKTOP.md)
 
+## Before you start
+
+You need an LPD for Business account and an API key. Get it at:
+
+https://laprueba.digital/en/enterprise/
+
+The setup script asks for the key. Do not commit the key or put it in the chat.
+
 ## Quick setup
 
 ```bash
@@ -44,7 +52,7 @@ The log content never leaves the machine. Only the hash is sent.
 ## Requirements
 
 - Node.js 20 or newer.
-- An LPD agent and API key, or an OAuth token.
+- An LPD for Business account and API key from https://laprueba.digital/en/enterprise/.
 - Read access to the logs.
 
 ## Installation

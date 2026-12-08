@@ -11,7 +11,7 @@ Local extension to seal logs and files with LPD.
 
 Fields:
 
-- **LPD API key**: your `lpd_...` key.
+- **LPD API key**: your `lpd_...` key. Get it at https://laprueba.digital/en/enterprise/.
 - **Log file**: the file you want to seal.
 - **Interval (seconds)**: how often new bytes are sealed.
 - **Project name**: the name shown in LPD.
