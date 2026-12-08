@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLI-LOCAL-USER - LPD Autonomous Evidence</title>
+<style>
+  :root { --ink:#111; --muted:#555; --line:#ddd; --paper:#fff; --bg:#f5f5f2; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; line-height:1.65; }
+  main { max-width: 1000px; margin: 40px auto; background:var(--paper); border:1px solid var(--line); padding: 48px 56px; }
+  h1, h2, h3 { line-height:1.25; letter-spacing:-0.02em; }
+  h1 { font-size: 32px; margin-top:0; }
+  h2 { font-size: 22px; margin-top: 36px; border-top:1px solid var(--line); padding-top: 24px; }
+  h3 { font-size: 17px; margin-top: 24px; }
+  p, li { font-size: 15px; }
+  code { font-family: "DejaVu Sans Mono", ui-monospace, monospace; font-size: 0.9em; background:#f0f0ec; padding: 2px 5px; border-radius: 3px; }
+  pre { background:#111; color:#f5f5f2; padding: 16px 18px; overflow-x:auto; border-radius: 4px; }
+  pre code { background: transparent; color: inherit; padding: 0; }
+  table { width:100%; border-collapse: collapse; margin: 18px 0; font-size: 14px; }
+  th, td { border:1px solid var(--line); padding: 8px 10px; text-align:left; vertical-align: top; }
+  th { background:#f0f0ec; }
+  a { color:#0a5cff; }
+  blockquote { margin: 16px 0; padding: 8px 16px; border-left: 3px solid var(--line); color: var(--muted); }
+  hr { border:0; border-top:1px solid var(--line); margin: 32px 0; }
+  @media (max-width: 700px) { main { margin:0; border:0; padding: 24px; } }
+  @media print { body { background:#fff; } main { max-width:none; margin:0; border:0; padding:0; } pre { background:#f0f0ec; color:#111; } }
+</style>
+</head>
+<body>
+<main>
+<h1 id="lpd-autonomous-evidence-log-cli">LPD Autonomous Evidence Log CLI</h1>
+<p>Local user guide.</p>
+<p>This guide covers the command line agent, the local MCP server and the local
+Claude Desktop setup. It assumes an ordinary user account, not root, and no
+system-wide installation.</p>
+<h2 id="what-it-does">What it does</h2>
+<p>The agent reads a local log file, splits new bytes into batches, hashes each
+batch and sends the hash to LPD. The log content stays on the machine.</p>
+<p>What LPD receives:</p>
+<ul>
+<li>File name, size and hash.</li>
+<li>Project name.</li>
+<li>Agent signature, when an agent is linked.</li>
+</ul>
+<p>What LPD does not receive:</p>
+<ul>
+<li>The log lines.</li>
+<li>The file content.</li>
+<li>Any local path beyond the display name.</li>
+</ul>
+<p>Each seal produces a local evidence record with the hash, the batch, the
+transaction and, in <code>mcp</code> mode, the agent JWS and a verification URL.</p>
+<h2 id="requirements">Requirements</h2>
+<ul>
+<li>Node.js 20 or newer.</li>
+<li>An LPD API key.</li>
+<li>Read access to the log file you want to seal.</li>
+<li>Write access to a data directory owned by your user.</li>
+</ul>
+<p>No <code>sudo</code> is required. Do not install the agent in <code>/opt</code> for a local test.</p>
+<h2 id="quick-setup">Quick setup</h2>
+<p>The setup script asks for the API key, the log file, the project, the interval and the seal mode. It downloads the CLI, writes the config and the env file, runs a dry test and can install a systemd user service.</p>
+<pre><code class="language-bash">wget -O lpd-cli-setup.sh https://laprueba.digital/mcp/download/lpd-cli-setup.sh
+bash lpd-cli-setup.sh
+</code></pre>
+<h2 id="install-as-a-local-user">Install as a local user</h2>
+<p>Download the CLI zip and unpack it under your home directory:</p>
+<pre><code class="language-bash">wget -O lpd-autonomous-evidence-log-cli-0.1.0.zip https://laprueba.digital/mcp/download/lpd-autonomous-evidence-log-cli-0.1.0.zip
+mkdir -p &quot;$HOME/lpd-evidence/lpd-autonomous-evidence-log-cli&quot;
+unzip lpd-autonomous-evidence-log-cli-0.1.0.zip \
+  -d &quot;$HOME/lpd-evidence/lpd-autonomous-evidence-log-cli&quot;
+cd &quot;$HOME/lpd-evidence/lpd-autonomous-evidence-log-cli&quot;
+</code></pre>
+<p>Check Node:</p>
+<pre><code class="language-bash">node --version
+</code></pre>
+<p>If Node is installed in a user directory, put it on <code>PATH</code> for this shell:</p>
+<pre><code class="language-bash">export PATH=&quot;$HOME/.local/node20/bin:$PATH&quot;
+</code></pre>
+<p>Check the CLI:</p>
+<pre><code class="language-bash">node dist/agent.mjs --help
+</code></pre>
+<p>Optional: link the command into a user writable npm prefix. Do not use <code>sudo</code>.</p>
+<pre><code class="language-bash">npm link
+lpd-autonomous-evidence-log-cli --help
+</code></pre>
+<p>If <code>npm link</code> fails because the global prefix is not writable, keep using
+<code>node dist/agent.mjs</code>.</p>
+<h2 id="first-run">First run</h2>
+<p>Create a test log:</p>
+<pre><code class="language-bash">printf 'line one\nline two\n' &gt; &quot;$HOME/lpd-test.log&quot;
+</code></pre>
+<p>Create a config:</p>
+<pre><code class="language-bash">node dist/agent.mjs init --config &quot;$HOME/lpd-evidence/config.json&quot;
+</code></pre>
+<p><code>init</code> creates a config with no monitors. You can use <code>stamp-file</code> without a
+monitor, or add a monitor to the config.</p>
+<h3 id="quick-test-without-a-monitor">Quick test without a monitor</h3>
+<pre><code class="language-bash">node dist/agent.mjs stamp-file \
+  --file &quot;$HOME/lpd-test.log&quot; \
+  --projectName test \
+  --config &quot;$HOME/lpd-evidence/config.json&quot; \
+  --dry-run
+</code></pre>
+<p>Then set the API key and seal for real:</p>
+<pre><code class="language-bash">export LPD_API_KEY='lpd_YOUR_KEY'
+node dist/agent.mjs stamp-file \
+  --file &quot;$HOME/lpd-test.log&quot; \
+  --projectName test \
+  --config &quot;$HOME/lpd-evidence/config.json&quot;
+</code></pre>
+<h3 id="add-a-monitor">Add a monitor</h3>
+<p>Edit <code>$HOME/lpd-evidence/config.json</code>:</p>
+<pre><code class="language-json">{
+  &quot;dataDir&quot;: &quot;./data&quot;,
+  &quot;backend&quot;: {
+    &quot;mode&quot;: &quot;api&quot;,
+    &quot;apiUrl&quot;: &quot;https://lpd-stamps.laprueba.digital&quot;,
+    &quot;mcpUrl&quot;: &quot;https://mcp-api.laprueba.digital/mcp&quot;,
+    &quot;tokenEnv&quot;: &quot;LPD_API_KEY&quot;,
+    &quot;timeoutMs&quot;: 60000
+  },
+  &quot;monitors&quot;: [
+    {
+      &quot;name&quot;: &quot;test&quot;,
+      &quot;source&quot;: &quot;/home/YOUR_USER/lpd-test.log&quot;,
+      &quot;intervalSeconds&quot;: 10,
+      &quot;batchBytes&quot;: 1048576,
+      &quot;projectName&quot;: &quot;test&quot;,
+      &quot;useEidas&quot;: false,
+      &quot;enabled&quot;: true
+    }
+  ]
+}
+</code></pre>
+<p>Use an absolute path for <code>source</code> or a path relative to the config file.
+<code>dataDir</code> is relative to the config file, so <code>./data</code> becomes
+<code>$HOME/lpd-evidence/data</code>.</p>
+<p>Run the monitor once:</p>
+<pre><code class="language-bash">node dist/agent.mjs once --config &quot;$HOME/lpd-evidence/config.json&quot; --dry-run
+node dist/agent.mjs once --config &quot;$HOME/lpd-evidence/config.json&quot;
+</code></pre>
+<h2 id="configuration">Configuration</h2>
+<p>Fields:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dataDir</code></td>
+<td>Directory for <code>state.json</code> and <code>evidence.jsonl</code>. Relative to the config file.</td>
+</tr>
+<tr>
+<td><code>backend.mode</code></td>
+<td><code>api</code> for N0, <code>mcp</code> for N1 with a hosted agent.</td>
+</tr>
+<tr>
+<td><code>backend.apiUrl</code></td>
+<td>Backend base URL.</td>
+</tr>
+<tr>
+<td><code>backend.mcpUrl</code></td>
+<td>Remote MCP URL.</td>
+</tr>
+<tr>
+<td><code>backend.tokenEnv</code></td>
+<td>Environment variable that holds the API key. Default <code>LPD_API_KEY</code>.</td>
+</tr>
+<tr>
+<td><code>backend.token</code></td>
+<td>Optional literal token. Prefer the environment.</td>
+</tr>
+<tr>
+<td><code>backend.timeoutMs</code></td>
+<td>Network timeout.</td>
+</tr>
+<tr>
+<td><code>monitors[].name</code></td>
+<td>Unique monitor name.</td>
+</tr>
+<tr>
+<td><code>monitors[].source</code></td>
+<td>Local log file.</td>
+</tr>
+<tr>
+<td><code>monitors[].intervalSeconds</code></td>
+<td>Seconds between batches. Minimum 10.</td>
+</tr>
+<tr>
+<td><code>monitors[].batchBytes</code></td>
+<td>Maximum bytes per seal. Minimum 1024.</td>
+</tr>
+<tr>
+<td><code>monitors[].projectName</code></td>
+<td>Name shown in LPD.</td>
+</tr>
+<tr>
+<td><code>monitors[].useEidas</code></td>
+<td><code>true</code> for eIDAS, <code>false</code> for Polygon.</td>
+</tr>
+<tr>
+<td><code>monitors[].enabled</code></td>
+<td>Whether the monitor runs.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="api-key">API key</h2>
+<p>Keep the key in an environment file, not in <code>config.json</code>:</p>
+<pre><code class="language-bash">cat &gt; &quot;$HOME/lpd-evidence/env&quot; &lt;&lt;'EOF'
+LPD_API_KEY=lpd_YOUR_KEY
+EOF
+chmod 600 &quot;$HOME/lpd-evidence/env&quot;
+</code></pre>
+<p>Load it in the current shell:</p>
+<pre><code class="language-bash">set -a
+. &quot;$HOME/lpd-evidence/env&quot;
+set +a
+</code></pre>
+<p>Verify only that it exists, never print the value in a shared log:</p>
+<pre><code class="language-bash">test -n &quot;$LPD_API_KEY&quot; &amp;&amp; echo &quot;key loaded&quot;
+</code></pre>
+<p>The backend client also accepts an OAuth token in <code>LPD_OAUTH_TOKEN</code> if the
+configured token variable is empty. API keys do not expire; OAuth tokens do.</p>
+<h2 id="commands">Commands</h2>
+<h3 id="init"><code>init</code></h3>
+<pre><code class="language-bash">node dist/agent.mjs init --config PATH [--force]
+</code></pre>
+<p>Creates a config and data directory. <code>--force</code> overwrites.</p>
+<h3 id="stamp-file"><code>stamp-file</code></h3>
+<pre><code class="language-bash">node dist/agent.mjs stamp-file \
+  --file PATH \
+  --projectName NAME \
+  --config PATH \
+  [--eidas] \
+  [--dry-run]
+</code></pre>
+<p>Hashes and seals one file immediately. Useful for conversation exports and
+one-off logs. It works without a monitor.</p>
+<h3 id="once"><code>once</code></h3>
+<pre><code class="language-bash">node dist/agent.mjs once --config PATH [--monitor NAME] [--dry-run]
+</code></pre>
+<p>Reads each enabled monitor once, or only the named monitor. <code>--dry-run</code> writes
+an evidence record but does not advance the monitor state. The first real <code>run</code> or
+<code>once</code> therefore seals the whole existing log from byte 0.</p>
+<h3 id="run"><code>run</code></h3>
+<pre><code class="language-bash">node dist/agent.mjs run --config PATH
+</code></pre>
+<p>Runs the scheduler until <code>SIGINT</code> or <code>SIGTERM</code>. Use this for a terminal or a
+user service.</p>
+<h3 id="serve"><code>serve</code></h3>
+<pre><code class="language-bash">node dist/agent.mjs serve --config PATH
+</code></pre>
+<p>Runs the scheduler and a local MCP server over stdio. Use this from Claude
+Desktop. Do not run <code>serve</code> and <code>run</code> at the same time on the same data
+directory.</p>
+<h3 id="serve-env"><code>serve-env</code></h3>
+<pre><code class="language-bash">LPD_EVIDENCE_LOG=PATH \
+LPD_EVIDENCE_DATA=PATH \
+LPD_EVIDENCE_INTERVAL=300 \
+LPD_EVIDENCE_BACKEND=api \
+LPD_API_KEY='lpd_YOUR_KEY' \
+node dist/agent.mjs serve-env
+</code></pre>
+<p>Runs the same MCP server using environment variables instead of a config file.
+This is the mode used by the Claude Desktop extension.</p>
+<p>Variables:</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LPD_EVIDENCE_LOG</code></td>
+<td>Log file. Required.</td>
+</tr>
+<tr>
+<td><code>LPD_EVIDENCE_DATA</code></td>
+<td>Data directory. Defaults to <code>~/.lpd-evidence</code>.</td>
+</tr>
+<tr>
+<td><code>LPD_EVIDENCE_INTERVAL</code></td>
+<td>Interval in seconds. Default 300.</td>
+</tr>
+<tr>
+<td><code>LPD_EVIDENCE_PROJECT</code></td>
+<td>Project name. Defaults to the file name.</td>
+</tr>
+<tr>
+<td><code>LPD_EVIDENCE_BACKEND</code></td>
+<td><code>api</code> or <code>mcp</code>. Default <code>mcp</code>.</td>
+</tr>
+<tr>
+<td><code>LPD_EVIDENCE_EIDAS</code></td>
+<td><code>true</code> or <code>false</code>.</td>
+</tr>
+<tr>
+<td><code>LPD_API_KEY</code></td>
+<td>API key.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="status"><code>status</code></h3>
+<pre><code class="language-bash">node dist/agent.mjs status --config PATH
+</code></pre>
+<p>Shows monitors, offsets, chain, last run and last error.</p>
+<h3 id="list"><code>list</code></h3>
+<pre><code class="language-bash">node dist/agent.mjs list --config PATH [--monitor NAME] [--limit N]
+</code></pre>
+<p>Shows recent evidence records, newest first.</p>
+<h3 id="verify"><code>verify</code></h3>
+<pre><code class="language-bash">node dist/agent.mjs verify ID --config PATH
+</code></pre>
+<p>Shows one evidence record, including <code>jws</code> and <code>verifyUrl</code> when available.</p>
+<h2 id="evidence">Evidence</h2>
+<p>Files:</p>
+<pre><code class="language-text">$HOME/lpd-evidence/data/state.json
+$HOME/lpd-evidence/data/evidence.jsonl
+</code></pre>
+<p>Each evidence record contains:</p>
+<ul>
+<li>Monitor and source file.</li>
+<li>Byte range <code>from</code> and <code>to</code>.</li>
+<li><code>bytes</code>, <code>sha256</code>, <code>keccak256</code>.</li>
+<li><code>chain</code>, a hash chain over the monitor batches.</li>
+<li><code>projectName</code>, <code>useEidas</code>, <code>backend</code>.</li>
+<li><code>batchId</code>, <code>status</code>, <code>assurance</code>.</li>
+<li><code>txHash</code>, <code>explorerUrl</code> for Polygon.</li>
+<li><code>agentId</code>, <code>jws</code>, <code>verifyUrl</code> in <code>mcp</code> mode with a hosted agent.</li>
+<li><code>dryRun</code> when it was a dry run.</li>
+</ul>
+<p>The content of the log is not stored in LPD. Keep the log and the evidence file
+together for a later audit.</p>
+<h2 id="backend-modes">Backend modes</h2>
+<h3 id="api"><code>api</code></h3>
+<p>The agent calls <code>POST /api/b2b/stamp</code> with the API key. The result is N0.</p>
+<p>Use this for a first test or when no agent is linked.</p>
+<h3 id="mcp"><code>mcp</code></h3>
+<p>The agent connects to the remote MCP and calls <code>lpd_stamp</code> with the hash. If the
+API key has a hosted agent, the result is N1 and includes <code>jws</code> and
+<code>verifyUrl</code>. Without a hosted agent the remote MCP still works, typically N0.</p>
+<p>Do not send file content. The MCP receives a hash, a file name and a size.</p>
+<h2 id="claude-desktop-and-local-mcp">Claude Desktop and local MCP</h2>
+<p>The manual local MCP setup uses <code>serve</code>. The <code>.mcpb</code> extension is the easier
+route and does not need a config file.</p>
+<p>Manual <code>claude_desktop_config.json</code> entry:</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;lpd-evidence&quot;: {
+      &quot;command&quot;: &quot;/home/YOUR_USER/.local/node20/bin/node&quot;,
+      &quot;args&quot;: [
+        &quot;/home/YOUR_USER/lpd-evidence/lpd-autonomous-evidence-log-cli/dist/agent.mjs&quot;,
+        &quot;serve&quot;,
+        &quot;--config&quot;,
+        &quot;/home/YOUR_USER/lpd-evidence/config.json&quot;
+      ],
+      &quot;env&quot;: {
+        &quot;LPD_API_KEY&quot;: &quot;lpd_YOUR_KEY&quot;
+      }
+    }
+  }
+}
+</code></pre>
+<p>Use absolute paths. Claude Desktop may not inherit your shell <code>PATH</code>.</p>
+<p>Restart Claude Desktop and ask:</p>
+<pre><code class="language-text">List the LPD Evidence monitors.
+</code></pre>
+<pre><code class="language-text">Show the latest LPD evidence.
+</code></pre>
+<p>The local MCP exposes:</p>
+<ul>
+<li><code>lpd_monitor_create</code></li>
+<li><code>lpd_monitor_list</code></li>
+<li><code>lpd_monitor_pause</code></li>
+<li><code>lpd_monitor_resume</code></li>
+<li><code>lpd_evidence_list</code></li>
+<li><code>lpd_evidence_verify</code></li>
+<li><code>lpd_stamp_file</code></li>
+</ul>
+<p>The <code>.mcpb</code> extension runs the same server with <code>serve-env</code>. It asks for the
+API key, log file, interval, project, backend and data directory in the Claude
+Desktop form.</p>
+<h2 id="run-as-a-user-service">Run as a user service</h2>
+<p>For a long running local user service, use a systemd user unit. No root is
+required.</p>
+<p>Create <code>~/.config/systemd/user/lpd-autonomous-evidence-log-cli.service</code>:</p>
+<pre><code class="language-ini">[Unit]
+Description=LPD Autonomous Evidence Log CLI
+
+[Service]
+Type=simple
+WorkingDirectory=%h/lpd-evidence/lpd-autonomous-evidence-log-cli
+ExecStart=/home/YOUR_USER/.local/node20/bin/node dist/agent.mjs run --config %h/lpd-evidence/config.json
+EnvironmentFile=%h/lpd-evidence/env
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
+</code></pre>
+<p>Enable it:</p>
+<pre><code class="language-bash">systemctl --user daemon-reload
+systemctl --user enable --now lpd-autonomous-evidence-log-cli
+systemctl --user status lpd-autonomous-evidence-log-cli
+</code></pre>
+<p>To keep it running after logout:</p>
+<pre><code class="language-bash">loginctl enable-linger &quot;$USER&quot;
+</code></pre>
+<p>Logs:</p>
+<pre><code class="language-bash">journalctl --user -u lpd-autonomous-evidence-log-cli -f
+</code></pre>
+<p>The unit is a user unit. Always use <code>systemctl --user</code>. A plain
+<code>systemctl status lpd-autonomous-evidence-log-cli</code> looks at the system manager,
+reports that the unit could not be found and may ask for a password. That is expected.</p>
+<pre><code class="language-bash">systemctl --user status lpd-autonomous-evidence-log-cli --no-pager
+systemctl --user is-enabled lpd-autonomous-evidence-log-cli
+systemctl --user is-active lpd-autonomous-evidence-log-cli
+</code></pre>
+<p>The first check runs when the service starts, not after the interval. The journal
+shows the startup line and errors, not each successful seal. Check the evidence and
+state files:</p>
+<pre><code class="language-bash">tail -n 1 &quot;$HOME/lpd-evidence/data/evidence.jsonl&quot;
+cat &quot;$HOME/lpd-evidence/data/state.json&quot;
+</code></pre>
+<p>If the last record has <code>&quot;dryRun&quot;: false</code> and <code>state.json</code> has an
+<code>offset</code> equal to the log size, the seal worked. You can also run:</p>
+<pre><code class="language-bash">set -a
+. &quot;$HOME/lpd-evidence/env&quot;
+set +a
+node &quot;$HOME/lpd-evidence/lpd-autonomous-evidence-log-cli/dist/agent.mjs&quot; status \
+  --config &quot;$HOME/lpd-evidence/config.json&quot;
+</code></pre>
+<p>If <code>state.json</code> has a <code>lastError</code> or no evidence appears, show the full lines:</p>
+<pre><code class="language-bash">journalctl --user -u lpd-autonomous-evidence-log-cli -n 40 --no-pager -l
+</code></pre>
+<p>A <code>--dry-run</code> does not advance the state, so the first real run seals the whole
+existing log from byte 0. This is expected and uses credits for each batch.</p>
+<p>Do not enable <code>serve</code> and <code>run</code> at the same time on the same data directory.</p>
+<h2 id="security">Security</h2>
+<ul>
+<li>Do not run the CLI as root.</li>
+<li>Do not use <code>sudo</code> for <code>init</code>, <code>stamp-file</code>, <code>once</code> or the data directory.</li>
+<li>Keep the <code>env</code> file at <code>600</code>.</li>
+<li>Keep the data directory at <code>700</code> if it contains customer evidence.</li>
+<li>Give the local user read access to the log file, nothing more.</li>
+<li>The API key is stored by Claude Desktop for the <code>.mcpb</code> extension. Protect
+  the Claude Desktop profile.</li>
+<li>Only hashes leave the machine.</li>
+<li>Back up <code>evidence.jsonl</code> and <code>state.json</code> together with the original logs.</li>
+<li>Rotate the API key from the LPD panel if it is exposed.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<h3 id="eacces-permission-denied"><code>EACCES: permission denied</code></h3>
+<p>You probably created files with <code>sudo</code>. Fix ownership of the directory you
+created, or remove the root owned files and start again as your user.</p>
+<pre><code class="language-bash"># Only if you created this directory as root:
+sudo chown -R &quot;$USER&quot;:&quot;$USER&quot; &quot;$HOME/lpd-evidence&quot;
+</code></pre>
+<p>Do not run the CLI with <code>sudo</code>.</p>
+<h3 id="config-not-found"><code>config not found</code></h3>
+<p>Use an absolute path or run from the directory that contains the config:</p>
+<pre><code class="language-bash">node dist/agent.mjs status --config &quot;$HOME/lpd-evidence/config.json&quot;
+</code></pre>
+<h3 id="missing-token"><code>missing token</code></h3>
+<p>Load the environment file in the same shell:</p>
+<pre><code class="language-bash">set -a
+. &quot;$HOME/lpd-evidence/env&quot;
+set +a
+test -n &quot;$LPD_API_KEY&quot; &amp;&amp; echo &quot;key loaded&quot;
+</code></pre>
+<h3 id="invalid-key-401-or-403"><code>invalid key</code>, <code>401</code> or <code>403</code></h3>
+<p>Check the key in the LPD panel. An API key can be revoked or expired.</p>
+<h3 id="b2b_required"><code>b2b_required</code></h3>
+<p>The account is not enabled for LPD for Business. Use the company account.</p>
+<h3 id="no-credits">No credits</h3>
+<p>The account has no stamp credits. Top up or use another account.</p>
+<h3 id="node-command-not-found"><code>node: command not found</code></h3>
+<p>Use the absolute Node path, especially in the Claude Desktop config:</p>
+<pre><code class="language-bash">which node
+</code></pre>
+<pre><code class="language-json">&quot;command&quot;: &quot;/home/YOUR_USER/.local/node20/bin/node&quot;
+</code></pre>
+<h3 id="claude-desktop-cannot-connect-to-the-extension">Claude Desktop cannot connect to the extension</h3>
+<p>Check the extension logs and the form values:</p>
+<ul>
+<li>Node 20 or newer.</li>
+<li>The <code>Log file</code> path exists and is readable.</li>
+<li>The <code>Data directory</code> is empty or writable by your user.</li>
+<li>The <code>Backend mode</code> is <code>api</code> for a first test.</li>
+<li>The API key is set.</li>
+</ul>
+<h3 id="the-first-seal-does-not-appear">The first seal does not appear</h3>
+<p>Check:</p>
+<pre><code class="language-bash">node dist/agent.mjs status --config &quot;$HOME/lpd-evidence/config.json&quot;
+</code></pre>
+<p>If this is a user service, use <code>systemctl --user</code> and confirm it is active.
+The journal only prints the startup line and errors; a successful seal is in
+<code>evidence.jsonl</code> and <code>state.json</code>. A <code>--dry-run</code> does not advance
+the state, so the first real run seals the whole log from byte 0.</p>
+<p>Look at <code>lastError</code>, the <code>offset</code> and the source path. Check that the file has
+new bytes and that the API key is valid.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>The CLI and the local MCP only read local paths.</li>
+<li>The <code>.mcpb</code> extension runs while Claude Desktop is open.</li>
+<li>A remote server needs the server package and a real service, not a local
+  Claude Desktop extension.</li>
+<li>The remote ChatGPT connector does not configure this local daemon.</li>
+<li>Cloud sources such as S3, CloudWatch and webhooks are not part of this
+  version.</li>
+<li>No web dashboard, alerting or full Merkle tree yet.</li>
+</ul>
+<h2 id="uninstall">Uninstall</h2>
+<p>Stop the user service, then remove the local directory and, if you want, the
+data directory:</p>
+<pre><code class="language-bash">systemctl --user disable --now lpd-autonomous-evidence-log-cli
+rm -rf &quot;$HOME/lpd-evidence/lpd-autonomous-evidence-log-cli&quot;
+</code></pre>
+<p>Keep the data directory if you need the evidence:</p>
+<pre><code class="language-text">$HOME/lpd-evidence/data
+</code></pre>
+</main>
+</body>
+</html>

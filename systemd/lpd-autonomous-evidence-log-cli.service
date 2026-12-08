@@ -1,0 +1,22 @@
+[Unit]
+Description=LPD Autonomous Evidence Log CLI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lpd-evidence
+Group=lpd-evidence
+WorkingDirectory=/opt/lpd-autonomous-evidence-log-cli
+ExecStart=/usr/bin/node /opt/lpd-autonomous-evidence-log-cli/dist/agent.mjs run --config /etc/lpd-autonomous-evidence-log-cli/config.json
+EnvironmentFile=/etc/lpd-autonomous-evidence-log-cli/env
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/lpd-autonomous-evidence-log-cli
+
+[Install]
+WantedBy=multi-user.target

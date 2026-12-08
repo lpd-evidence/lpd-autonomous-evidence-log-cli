@@ -1,0 +1,21 @@
+{
+  "dataDir": "/var/lib/lpd-autonomous-evidence-log-cli",
+  "backend": {
+    "mode": "mcp",
+    "mcpUrl": "https://mcp-api.laprueba.digital/mcp",
+    "apiUrl": "https://lpd-stamps.laprueba.digital",
+    "tokenEnv": "LPD_API_KEY",
+    "timeoutMs": 60000
+  },
+  "monitors": [
+    {
+      "name": "nginx-error",
+      "source": "/var/log/nginx/error.log",
+      "intervalSeconds": 300,
+      "batchBytes": 1048576,
+      "projectName": "nginx-error",
+      "useEidas": false,
+      "enabled": true
+    }
+  ]
+}

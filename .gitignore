@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Local secrets and state
+.env
+.env.*
+env
+config.json
+local.json
+state.json
+evidence.jsonl
+
+# Logs and local test data
+*.log
+data/
+lpd-test/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp

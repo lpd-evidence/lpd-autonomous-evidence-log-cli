@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LPD Remote MCP Connector</title>
+<style>
+  :root { --ink:#111; --muted:#555; --line:#ddd; --paper:#fff; --bg:#f5f5f2; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; line-height:1.65; }
+  main { max-width: 1000px; margin: 40px auto; background:var(--paper); border:1px solid var(--line); padding: 48px 56px; }
+  h1, h2, h3 { line-height:1.25; letter-spacing:-0.02em; }
+  h1 { font-size: 32px; margin-top:0; }
+  h2 { font-size: 22px; margin-top: 36px; border-top:1px solid var(--line); padding-top: 24px; }
+  h3 { font-size: 17px; margin-top: 24px; }
+  p, li { font-size: 15px; }
+  code { font-family: "DejaVu Sans Mono", ui-monospace, monospace; font-size: 0.9em; background:#f0f0ec; padding: 2px 5px; border-radius: 3px; }
+  pre { background:#111; color:#f5f5f2; padding: 16px 18px; overflow-x:auto; border-radius: 4px; }
+  pre code { background: transparent; color: inherit; padding: 0; }
+  table { width:100%; border-collapse: collapse; margin: 18px 0; font-size: 14px; }
+  th, td { border:1px solid var(--line); padding: 8px 10px; text-align:left; vertical-align: top; }
+  th { background:#f0f0ec; }
+  a { color:#0a5cff; }
+  blockquote { margin: 16px 0; padding: 8px 16px; border-left: 3px solid var(--line); color: var(--muted); }
+  hr { border:0; border-top:1px solid var(--line); margin: 32px 0; }
+  @media (max-width: 700px) { main { margin:0; border:0; padding: 24px; } }
+  @media print { body { background:#fff; } main { max-width:none; margin:0; border:0; padding:0; } pre { background:#f0f0ec; color:#111; } }
+</style>
+</head>
+<body>
+<main>
+<h1 id="lpd-remote-mcp-connector-oauth-bearer-and-verified-agents">LPD Remote MCP Connector: OAuth, Bearer and Verified Agents</h1>
+<p>This guide covers the remote MCP connector at <code>mcp-api.laprueba.digital</code>.</p>
+<p>It explains:</p>
+<ul>
+<li>The OAuth 2.1 flow used by ChatGPT and Claude.</li>
+<li>The Bearer API key alternative.</li>
+<li>The MCP tools.</li>
+<li>Agent verified sealing, N0 and N1.</li>
+<li>The JWS and the public verification.</li>
+<li>Connector setup and troubleshooting.</li>
+</ul>
+<p>The remote connector is not the local Claude Desktop extension. The local
+extension runs on your machine and watches a local file. The remote connector
+runs on LPD infrastructure and is used from ChatGPT, Claude or any MCP client
+that can reach the public endpoint.</p>
+<h2 id="the-endpoint">The endpoint</h2>
+<pre><code class="language-text">https://mcp-api.laprueba.digital/mcp
+</code></pre>
+<p>Protected resource metadata:</p>
+<pre><code class="language-text">https://mcp-api.laprueba.digital/.well-known/oauth-protected-resource
+</code></pre>
+<p>The metadata tells the client:</p>
+<ul>
+<li>The resource is <code>https://mcp-api.laprueba.digital/mcp</code>.</li>
+<li>The authorization server is <code>https://auth.laprueba.digital</code>.</li>
+<li>The scopes are <code>mcp:stamp</code>, <code>mcp:agents</code> and <code>mcp:verify</code>.</li>
+<li>Bearer tokens go in the <code>Authorization</code> header.</li>
+</ul>
+<p>Without a credential the endpoint returns:</p>
+<pre><code class="language-http">HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer resource_metadata=&quot;https://mcp-api.laprueba.digital/.well-known/oauth-protected-resource&quot;
+</code></pre>
+<p>That 401 is what starts OAuth in ChatGPT and Claude.</p>
+<h2 id="authentication-options">Authentication options</h2>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Use case</th>
+<th>Credential</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OAuth 2.1</td>
+<td>ChatGPT, Claude and interactive connectors</td>
+<td>Access token JWT</td>
+</tr>
+<tr>
+<td>Bearer API key</td>
+<td>curl, scripts, MCP clients with header support</td>
+<td><code>lpd_...</code></td>
+</tr>
+<tr>
+<td>Query token</td>
+<td>Legacy clients</td>
+<td><code>?token=lpd_...</code></td>
+</tr>
+</tbody>
+</table>
+<p>The remote server accepts both:</p>
+<ul>
+<li>A Bearer value starting with <code>lpd_</code> is treated as an API key.</li>
+<li>Any other Bearer value is validated as an OAuth JWT against
+  <code>https://auth.laprueba.digital/jwks</code>.</li>
+</ul>
+<p>The API key does not expire. OAuth access tokens do. OAuth also has refresh
+tokens.</p>
+<h2 id="oauth-21-flow">OAuth 2.1 flow</h2>
+<p>The authorization server is <code>https://auth.laprueba.digital</code>.</p>
+<p>Key endpoints:</p>
+<table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>URL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Discovery</td>
+<td><code>https://auth.laprueba.digital/.well-known/openid-configuration</code></td>
+</tr>
+<tr>
+<td>Authorization</td>
+<td><code>https://auth.laprueba.digital/auth</code></td>
+</tr>
+<tr>
+<td>Token</td>
+<td><code>https://auth.laprueba.digital/token</code></td>
+</tr>
+<tr>
+<td>JWKS</td>
+<td><code>https://auth.laprueba.digital/jwks</code></td>
+</tr>
+<tr>
+<td>Dynamic client registration</td>
+<td><code>https://auth.laprueba.digital/reg</code></td>
+</tr>
+<tr>
+<td>Introspection</td>
+<td><code>https://auth.laprueba.digital/token/introspection</code></td>
+</tr>
+<tr>
+<td>Revocation</td>
+<td><code>https://auth.laprueba.digital/token/revocation</code></td>
+</tr>
+</tbody>
+</table>
+<p>Flow:</p>
+<ol>
+<li>The MCP client reads the protected resource metadata.</li>
+<li>It registers a client with DCR, or uses a pre-registered client.</li>
+<li>It starts the authorization code flow with PKCE S256.</li>
+<li>The user signs in with Google at <code>auth.laprueba.digital</code>.</li>
+<li>The consent page shows the account, the B2B status and the scopes.</li>
+<li>The client exchanges the code for a JWT access token.</li>
+<li>The client calls the MCP endpoint with <code>Authorization: Bearer &lt;jwt&gt;</code>.</li>
+</ol>
+<p>The consent requires a B2B account. A non B2B account is blocked at login with
+<code>b2b_required</code>.</p>
+<p>The access token is a JWT with:</p>
+<ul>
+<li><code>iss</code>: <code>https://auth.laprueba.digital</code></li>
+<li><code>aud</code>: <code>https://mcp-api.laprueba.digital/mcp</code></li>
+<li><code>sub</code>: the account id</li>
+<li><code>scope</code>: the granted scopes</li>
+</ul>
+<p>The remote MCP validates <code>iss</code>, <code>aud</code> and <code>exp</code> with the public JWKS.</p>
+<h2 id="bearer-api-key">Bearer API key</h2>
+<p>For clients that cannot or do not want to do OAuth:</p>
+<pre><code class="language-http">Authorization: Bearer lpd_YOUR_KEY
+</code></pre>
+<p>Or the legacy form:</p>
+<pre><code class="language-text">https://mcp-api.laprueba.digital/mcp?token=lpd_YOUR_KEY
+</code></pre>
+<p>The API key is the same key used for the LPD B2B API. It belongs to an account,
+not to a browser session.</p>
+<p>The remote MCP uses the API key to:</p>
+<ul>
+<li>Call LPD.</li>
+<li>Load or create the hosted agent entry for that key.</li>
+<li>Sign N1 when a hosted agent exists.</li>
+</ul>
+<p>The API key route is convenient for curl, CI, scripts and MCP clients that only
+support a custom header. ChatGPT and Claude normally use OAuth.</p>
+<p>Do not put the API key in a URL that is logged or shared. The <code>?token=</code> form is
+legacy and should be replaced by the header when possible.</p>
+<h2 id="tools">Tools</h2>
+<h3 id="lpd_stamp"><code>lpd_stamp</code></h3>
+<p>Seals text or a hash.</p>
+<p>Arguments:</p>
+<ul>
+<li><code>text</code>: literal text.</li>
+<li><code>hash</code>: precomputed hash.</li>
+<li><code>fileName</code>: display name.</li>
+<li><code>fileSize</code>: size.</li>
+<li><code>mode</code>: <code>blockchain</code> or <code>eidas</code>.</li>
+<li><code>projectName</code>: project name.</li>
+</ul>
+<p>The result includes the batch, the status, the assurance, the transaction and,
+when an agent signs, the JWS and a verification URL.</p>
+<h3 id="lpd_agent_status"><code>lpd_agent_status</code></h3>
+<p>Shows the agent linked to the connector and the agents in the account.</p>
+<p>When no hosted agent is linked, it lists the account agents and explains how to
+enroll one with a one time code.</p>
+<h3 id="lpd_agent_enroll"><code>lpd_agent_enroll</code></h3>
+<p>Links a domain verified agent to the connector.</p>
+<p>Arguments:</p>
+<ul>
+<li><code>code</code>: one time code from the LPD dashboard.</li>
+<li><code>public_key_pem</code>: the agent public key.</li>
+<li><code>alg</code>: <code>ES256</code>.</li>
+<li><code>jws</code>: the enrollment proof.</li>
+</ul>
+<p>The remote MCP stores the private key in its hosted key store. The key is
+encrypted with encrypted at rest.</p>
+<h3 id="lpd_verify"><code>lpd_verify</code></h3>
+<p>Verifies an agent JWS.</p>
+<p>Arguments:</p>
+<ul>
+<li><code>agent_id</code></li>
+<li><code>jws</code></li>
+</ul>
+<p>It returns the agent, the payload and the validity. The public page is also
+available at <code>agent-identity.laprueba.digital</code>.</p>
+<h2 id="agent-verified-sealing">Agent verified sealing</h2>
+<p>This is the part that turns a stamp into attributable evidence.</p>
+<h3 id="n0-and-n1">N0 and N1</h3>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Meaning</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>N0</td>
+<td>Account level stamp</td>
+<td>API key or OAuth token, no agent signature</td>
+</tr>
+<tr>
+<td>N1</td>
+<td>Agent level stamp</td>
+<td>A linked agent signs the batch</td>
+</tr>
+</tbody>
+</table>
+<p>The agent is optional. An API key alone gives N0. N1 and the JWS require an
+enrolled agent.</p>
+<h3 id="the-agent-identity">The agent identity</h3>
+<p>An agent has:</p>
+<ul>
+<li><code>agent_id</code>, for example <code>agt_...</code></li>
+<li><code>key_id</code></li>
+<li>A public key</li>
+<li>A domain and a verification status</li>
+<li>A status: registered, domain verified, active or revoked</li>
+<li>An operator</li>
+</ul>
+<p>To use N1:</p>
+<ol>
+<li>Create the agent in the LPD dashboard.</li>
+<li>Verify the domain.</li>
+<li>Generate a one time code.</li>
+<li>Run <code>lpd_agent_enroll</code> with the code and the agent public key.</li>
+<li>The agent becomes active and the hosted key is stored.</li>
+</ol>
+<h3 id="the-signature">The signature</h3>
+<p>For each stamp the remote MCP builds an agent block:</p>
+<pre><code class="language-json">{
+  &quot;v&quot;: &quot;lpd-agent/1&quot;,
+  &quot;id&quot;: &quot;agt_...&quot;,
+  &quot;key_id&quot;: &quot;...&quot;,
+  &quot;ts&quot;: 1700000000000,
+  &quot;nonce&quot;: &quot;...&quot;,
+  &quot;sig&quot;: &quot;eyJ...&quot;
+}
+</code></pre>
+<p>The signed payload covers:</p>
+<ul>
+<li>The agent id and key id.</li>
+<li>The timestamp and nonce.</li>
+<li>The file name, size and hash.</li>
+<li>The mode and the project name.</li>
+</ul>
+<p>The signature is ES256 over a canonical JSON payload. The result is a JWS.</p>
+<h3 id="the-result">The result</h3>
+<p>When an agent signs, <code>lpd_stamp</code> returns:</p>
+<ul>
+<li><code>Assurance: N1</code></li>
+<li>The agent id and key id.</li>
+<li><code>Agent proof (JWS)</code> with the JWS.</li>
+<li>A <code>Verify</code> URL.</li>
+</ul>
+<p>LPD verifies the agent block before accepting the stamp. The evidence is
+stored in the public registry.</p>
+<h3 id="verification">Verification</h3>
+<p>The JWS can be verified:</p>
+<ul>
+<li>With <code>lpd_verify</code>.</li>
+<li>On the public page:</li>
+</ul>
+<pre><code class="language-text">https://agent-identity.laprueba.digital/?id=agt_...&amp;jws=eyJ...
+</code></pre>
+<p>The page shows:</p>
+<ul>
+<li>The agent.</li>
+<li>The key.</li>
+<li>The domain.</li>
+<li>The payload.</li>
+<li>The validity of the signature.</li>
+</ul>
+<p>The JWS is the proof that the agent, and not only the account, produced the
+stamp.</p>
+<h3 id="conversation-and-decision-evidence">Conversation and decision evidence</h3>
+<p>The N1 stamp covers the hash of what you send. For a conversation:</p>
+<ol>
+<li>Export or assemble the session text.</li>
+<li>Hash it locally, or send the text to <code>lpd_stamp</code>.</li>
+<li>Keep the text and the evidence record together.</li>
+</ol>
+<p>For a decision or an agent output, the same applies. LPD receives the hash, not
+the content. The company keeps the content and the proof.</p>
+<h3 id="hosted-key">Hosted key</h3>
+<p>The hosted agent key is managed by LPD for the hosted flow.</p>
+<ul>
+<li>The key is encrypted at rest.</li>
+<li>The key is not returned to clients.</li>
+<li>The agent remains the signer of each stamp.</li>
+</ul>
+<h3 id="n1-outside-the-mcp">N1 outside the MCP</h3>
+<p>A static API key alone gives N0. For N1 from a script or a daemon:</p>
+<ul>
+<li>Use the MCP connector with an enrolled agent.</li>
+<li>Or hold the agent private key in your own daemon and sign the agent block yourself (self-custody).</li>
+<li>Or use the local evidence agent with the MCP connector.</li>
+</ul>
+<p>For N1, use the MCP connector with an enrolled agent, or self-custody.</p>
+<h2 id="connector-setup">Connector setup</h2>
+<h3 id="chatgpt">ChatGPT</h3>
+<ol>
+<li>Enable developer mode or the connector option in your workspace.</li>
+<li>Add a custom connector with:</li>
+</ol>
+<pre><code class="language-text">https://mcp-api.laprueba.digital/mcp
+</code></pre>
+<ol start="3">
+<li>ChatGPT reads the 401 and starts OAuth.</li>
+<li>Sign in with Google at <code>auth.laprueba.digital</code>.</li>
+<li>Authorize the scopes.</li>
+<li>The four tools appear.</li>
+</ol>
+<p>ChatGPT uses OAuth. It does not use the Bearer API key in the connector form.</p>
+<h3 id="claude">Claude</h3>
+<ol>
+<li>Add a remote MCP connector with the same URL.</li>
+<li>Claude reads the metadata and starts OAuth.</li>
+<li>Sign in and authorize.</li>
+<li>Use the tools.</li>
+</ol>
+<p>The local Claude Desktop extension is a different package. The remote connector
+is the hosted endpoint.</p>
+<h3 id="other-mcp-clients">Other MCP clients</h3>
+<p>Clients that support streamable HTTP MCP can use:</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;lpd&quot;: {
+      &quot;url&quot;: &quot;https://mcp-api.laprueba.digital/mcp&quot;,
+      &quot;headers&quot;: {
+        &quot;Authorization&quot;: &quot;Bearer lpd_YOUR_KEY&quot;
+      }
+    }
+  }
+}
+</code></pre>
+<p>If the client supports OAuth discovery, use the URL only and let it discover the
+metadata.</p>
+<h2 id="example-prompts">Example prompts</h2>
+<p>The user does not calculate hashes.</p>
+<p>Ask the assistant in natural language. The assistant creates the content, prepares
+the hash with its own tools or through the MCP host, and calls <code>lpd_stamp</code>. The
+user only sees the batch, the transaction and the verification.</p>
+<h3 id="stamp-this-image-with-blockchain">Stamp this image with blockchain</h3>
+<p>Say:</p>
+<pre><code class="language-text">Generate an image of a lighthouse at sunset and stamp it with blockchain.
+</code></pre>
+<p>What happens:</p>
+<ul>
+<li>The assistant creates the image in the chat.</li>
+<li>The assistant or its MCP host computes the keccak256 of the image.</li>
+<li>The assistant calls <code>lpd_stamp</code> with <code>hash</code>, <code>fileName</code>, <code>fileSize</code>,
+  <code>mode: blockchain</code> and <code>projectName</code>.</li>
+<li>The image stays in the chat. Only the hash goes to LPD.</li>
+<li>N0 with an API key. N1 with an enrolled agent.</li>
+<li>The result includes the Polygon transaction, the block and the explorer URL.</li>
+<li>In N1 it also includes the JWS and <code>verifyUrl</code>.</li>
+</ul>
+<p>The MCP server receives a hash, not the image. The user does not run a hash
+command.</p>
+<h3 id="stamp-this-session-with-eidas">Stamp this session with eIDAS</h3>
+<p>Say:</p>
+<pre><code class="language-text">Stamp this session with eIDAS.
+</code></pre>
+<p>What happens:</p>
+<ul>
+<li>The assistant sends the session text with <code>text</code>, or its SHA-256 with <code>hash</code>.</li>
+<li>The assistant calls <code>lpd_stamp</code> with <code>mode: eidas</code>.</li>
+<li>The result is a qualified eIDAS timestamp.</li>
+<li>N0 with an API key. N1 with an enrolled agent, plus JWS and <code>verifyUrl</code>.</li>
+<li>The session content stays in the chat. Only the hash goes to LPD.</li>
+</ul>
+<h3 id="make-me-a-txt-or-a-doc-and-stamp-it-with-eidas-and-blockchain">Make me a .txt or a .doc and stamp it with eIDAS and blockchain</h3>
+<p>Say:</p>
+<pre><code class="language-text">Write a .txt about the meeting and stamp it with eIDAS and blockchain.
+</code></pre>
+<pre><code class="language-text">Create a .doc with the summary and stamp it with eIDAS and blockchain.
+</code></pre>
+<p>What happens:</p>
+<ul>
+<li>The assistant writes the content and provides the file.</li>
+<li>The assistant or its MCP host computes the SHA-256 and the keccak256.</li>
+<li>For a <code>.txt</code>, the assistant can also send the text directly with <code>text</code>.</li>
+<li>The assistant calls <code>lpd_stamp</code> twice: one <code>mode: eidas</code> and one
+  <code>mode: blockchain</code>.</li>
+<li>Each real stamp uses one credit. The two calls create two evidence records.</li>
+<li>With an agent both are N1 and both include a JWS and a <code>verifyUrl</code>.</li>
+<li>The file content stays in the chat. Only hashes go to LPD.</li>
+</ul>
+<p>The assistant handles the hash. The user does not.</p>
+<h3 id="what-the-assistant-can-do">What the assistant can do</h3>
+<ul>
+<li>Create the image, text or document in the chat.</li>
+<li>Hash it with a code tool or through the MCP host.</li>
+<li>Call the MCP tool.</li>
+<li>Return the batch, the transaction, the JWS and the verification URL.</li>
+<li>Repeat for eIDAS and blockchain.</li>
+</ul>
+<h3 id="what-the-mcp-server-itself-cannot-do">What the MCP server itself cannot do</h3>
+<ul>
+<li>Read a local file outside the chat.</li>
+<li>Receive a binary image. It receives a hash.</li>
+<li>Create a file on disk by itself.</li>
+<li>Combine eIDAS and blockchain in one call. Use two calls.</li>
+</ul>
+<h3 id="developer-note">Developer note</h3>
+<ul>
+<li>The remote MCP <code>lpd_stamp</code> accepts <code>text</code> or <code>hash</code>.</li>
+<li>For a direct API or curl client, the caller computes the hash. The user in a
+  chat does not.</li>
+<li>eIDAS uses SHA-256. Blockchain uses keccak256, not SHA3-256.</li>
+<li>For local files, the local evidence agent can hash and seal in one step:</li>
+</ul>
+<pre><code class="language-bash">node dist/agent.mjs stamp-file --file image.jpg --projectName image-proof
+</code></pre>
+<ul>
+<li>The <code>.txt</code> content can be sent as <code>text</code>. A binary <code>.doc</code> must be hashed by the
+  host or by the local agent.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<h3 id="401-with-a-bearer-api-key">401 with a Bearer API key</h3>
+<ul>
+<li>The key is not <code>lpd_...</code>.</li>
+<li>The key is revoked or expired.</li>
+<li>The key is not in the API key index.</li>
+<li>LPD rejects the key.</li>
+</ul>
+<h3 id="401-with-oauth">401 with OAuth</h3>
+<ul>
+<li>The token expired.</li>
+<li><code>iss</code> or <code>aud</code> does not match.</li>
+<li>The JWKS is not reachable.</li>
+<li>The client did not complete the consent.</li>
+<li>The client is not registered.</li>
+</ul>
+<h3 id="b2b_required"><code>b2b_required</code></h3>
+<p>The account is not enabled for LPD for Business. The consent is blocked or the
+LPD returns 403.</p>
+<h3 id="oauth-client-cannot-register">OAuth client cannot register</h3>
+<p>The auth server requires <code>id_token_signed_response_alg</code> compatible with its
+ES256 JWKS. The provider client defaults handle this. If you build a custom
+client, request <code>ES256</code>.</p>
+<h3 id="the-consent-does-not-show-the-company">The consent does not show the company</h3>
+<p>The account user or the company data is missing. Check the account profile.</p>
+<h3 id="the-tools-appear-but-a-stamp-fails">The tools appear but a stamp fails</h3>
+<ul>
+<li>The account has no credits.</li>
+<li>The API key is not B2B.</li>
+<li>The agent is not active.</li>
+<li>The mode is eIDAS and the hash is not SHA-256.</li>
+<li>LPD rejected the agent block.</li>
+</ul>
+<h3 id="n0-instead-of-n1">N0 instead of N1</h3>
+<ul>
+<li>No agent is linked.</li>
+<li>The mode is <code>api</code>.</li>
+<li>The hosted agent is not enrolled.</li>
+<li>The connector is using a different account or agent.</li>
+</ul>
+<h3 id="the-jws-verification-fails">The JWS verification fails</h3>
+<ul>
+<li>The agent is revoked.</li>
+<li>The payload was changed.</li>
+<li>The JWS was truncated.</li>
+<li>The agent id and the JWS do not match.</li>
+</ul>
+<h3 id="chatgpt-connector-keeps-asking-to-authorize">ChatGPT connector keeps asking to authorize</h3>
+<ul>
+<li>The client session was cleared.</li>
+<li>The token was revoked.</li>
+<li>The consent was denied.</li>
+<li>The redirect URI changed.</li>
+</ul>
+<h2 id="security">Security</h2>
+<ul>
+<li>OAuth uses PKCE and short lived access tokens.</li>
+<li>The API key is a long lived secret. Store it in an environment variable.</li>
+<li>The agent private key never leaves the hosted store.</li>
+<li>The JWS proves the agent, not just the account.</li>
+<li>Only hashes or the text you explicitly send leave the client.</li>
+<li>The public registry exposes the agent public data, never the private key.</li>
+<li>Revoke a compromised agent in the dashboard.</li>
+<li>Rotate a compromised API key in the dashboard.</li>
+</ul>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>The remote MCP is hosted. It does not read local files.</li>
+<li>For local logs use the local evidence agent.</li>
+<li>For a server daemon use the CLI package.</li>
+<li>The remote connector requires a B2B account for OAuth.</li>
+<li>N1 requires an enrolled agent.</li>
+<li>The hosted key is not exposed through a REST signing endpoint.</li>
+<li>The remote ChatGPT connector is not the local <code>.mcpb</code>.</li>
+<li>The local <code>.mcpb</code> is not the remote connector.</li>
+<li>The API key Bearer path is for clients that support custom headers.</li>
+<li>ChatGPT uses OAuth in the connector UI.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li>Local Claude Desktop extension: <code>lpd-autonomous-evidence-log-0.1.0.mcpb</code>.</li>
+<li>CLI and server: <code>lpd-autonomous-evidence-log-cli-0.1.0.zip</code>.</li>
+<li>Local guides: <code>docs/MCP-CLAUDE-DESKTOP.html</code> and <code>docs/CLI-LOCAL-USER.html</code>.</li>
+<li>Remote MCP endpoint: <code>https://mcp-api.laprueba.digital/mcp</code>.</li>
+<li>Auth server: <code>https://auth.laprueba.digital</code>.</li>
+<li>Public agent page: <code>https://agent-identity.laprueba.digital</code>.</li>
+</ul>
+<h2 id="the-short-version">The short version</h2>
+<ul>
+<li>Remote URL: <code>https://mcp-api.laprueba.digital/mcp</code>.</li>
+<li>OAuth for ChatGPT and Claude.</li>
+<li>Bearer <code>lpd_...</code> for curl, scripts and MCP clients with headers.</li>
+<li>API key alone gives N0.</li>
+<li>An enrolled agent gives N1, a JWS and a verify URL.</li>
+<li>The agent key is hosted and encrypted.</li>
+<li>Only hashes leave the client.</li>
+<li>The remote connector is not the local Claude Desktop extension.</li>
+</ul>
+</main>
+</body>
+</html>

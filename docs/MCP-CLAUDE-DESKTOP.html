@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LPD Autonomous Evidence Log - Claude Desktop MCP Package</title>
+<style>
+  :root { --ink:#111; --muted:#555; --line:#ddd; --paper:#fff; --bg:#f5f5f2; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; line-height:1.65; }
+  main { max-width: 980px; margin: 40px auto; background:var(--paper); border:1px solid var(--line); padding: 48px 56px; }
+  h1, h2, h3 { line-height:1.25; letter-spacing:-0.02em; }
+  h1 { font-size: 32px; margin-top:0; }
+  h2 { font-size: 22px; margin-top: 36px; border-top:1px solid var(--line); padding-top: 24px; }
+  h3 { font-size: 17px; margin-top: 24px; }
+  p, li { font-size: 15px; }
+  code { font-family: "DejaVu Sans Mono", ui-monospace, monospace; font-size: 0.9em; background:#f0f0ec; padding: 2px 5px; border-radius: 3px; }
+  pre { background:#111; color:#f5f5f2; padding: 16px 18px; overflow-x:auto; border-radius: 4px; }
+  pre code { background: transparent; color: inherit; padding: 0; }
+  table { width:100%; border-collapse: collapse; margin: 18px 0; font-size: 14px; }
+  th, td { border:1px solid var(--line); padding: 8px 10px; text-align:left; vertical-align: top; }
+  th { background:#f0f0ec; }
+  a { color:#0a5cff; }
+  blockquote { margin: 16px 0; padding: 8px 16px; border-left: 3px solid var(--line); color: var(--muted); }
+  hr { border:0; border-top:1px solid var(--line); margin: 32px 0; }
+  @media (max-width: 700px) { main { margin:0; border:0; padding: 24px; } }
+  @media print { body { background:#fff; } main { max-width:none; margin:0; border:0; padding:0; } pre { background:#f0f0ec; color:#111; } }
+</style>
+</head>
+<body>
+<main>
+<h1 id="lpd-autonomous-evidence-log-claude-desktop-mcp-package">LPD Autonomous Evidence Log: Claude Desktop MCP Package</h1>
+<p>This guide covers the <code>.mcpb</code> extension for Claude Desktop and the local MCP
+server it starts. It is based on a real working session with a JSON file, a
+300 second monitor and Polygon stamps.</p>
+<h2 id="what-the-package-is">What the package is</h2>
+<p><code>lpd-autonomous-evidence-log-0.1.0.mcpb</code> is a Claude Desktop extension.</p>
+<p>It contains:</p>
+<ul>
+<li>The local MCP server.</li>
+<li>The scheduler.</li>
+<li>The hashing and stamping agent.</li>
+<li>The extension manifest.</li>
+<li>The configuration form.</li>
+<li>The icon.</li>
+</ul>
+<p>The package is installed by double clicking it or by dragging it into Claude
+Desktop. Claude Desktop then asks for the settings and starts the server.</p>
+<p>The extension sends only hashes to LPD. The file content stays on the machine.</p>
+<h2 id="compatibility">Compatibility</h2>
+<table>
+<thead>
+<tr>
+<th>Client</th>
+<th>How it works</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Claude Desktop</td>
+<td>Double click the <code>.mcpb</code>. The extension installer opens and asks for the settings.</td>
+</tr>
+<tr>
+<td>Other MCP capable desktop or IDE</td>
+<td>The <code>.mcpb</code> installer is Claude Desktop specific. Use the CLI package and run <code>serve</code> or <code>serve-env</code> with that client's own MCP configuration.</td>
+</tr>
+<tr>
+<td>ChatGPT web or remote connector</td>
+<td>It does not install <code>.mcpb</code>. It uses the remote MCP connector and OAuth, which is a different flow.</td>
+</tr>
+<tr>
+<td>CLI and server</td>
+<td>Use <code>lpd-autonomous-evidence-log-cli</code> and a <code>local.json</code> config.</td>
+</tr>
+</tbody>
+</table>
+<p>The underlying MCP server is portable because it speaks stdio MCP. The <code>.mcpb</code>
+packaging and the one click install are Claude Desktop features.</p>
+<h2 id="install-in-claude-desktop">Install in Claude Desktop</h2>
+<ol>
+<li>Open Claude Desktop.</li>
+<li>Double click <code>lpd-autonomous-evidence-log-0.1.0.mcpb</code>, or drag it into the
+   window.</li>
+<li>Fill in the form.</li>
+<li>Save.</li>
+<li>Open a new chat and ask for a monitor or for evidence.</li>
+</ol>
+<p>The package is unsigned. Claude Desktop may ask for confirmation before
+installing.</p>
+<h2 id="the-configuration-form">The configuration form</h2>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LPD API key</td>
+<td>Yes</td>
+<td>Your <code>lpd_...</code> key. Claude Desktop stores it locally.</td>
+</tr>
+<tr>
+<td>Log file</td>
+<td>Yes</td>
+<td>Local file to watch. The content stays on the machine.</td>
+</tr>
+<tr>
+<td>Interval (seconds)</td>
+<td>No</td>
+<td>How often to seal new bytes. Default 300. Minimum 10.</td>
+</tr>
+<tr>
+<td>Project name</td>
+<td>No</td>
+<td>Name recorded in LPD. Defaults to the file name, but setting it explicitly avoids the placeholder problem described below.</td>
+</tr>
+<tr>
+<td>Backend mode</td>
+<td>No</td>
+<td><code>mcp</code> for the remote MCP and N1 with a hosted agent, <code>api</code> for N0 directly.</td>
+</tr>
+<tr>
+<td>Use eIDAS</td>
+<td>No</td>
+<td>Uses a qualified timestamp instead of Polygon.</td>
+</tr>
+<tr>
+<td>Data directory</td>
+<td>No</td>
+<td>Where state and evidence are stored. Defaults to <code>~/.lpd-evidence</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Use an absolute path for the log file. <code>~</code> is not expanded by the agent.</p>
+<h2 id="what-happens-after-saving">What happens after saving</h2>
+<p>The extension starts the server with <code>serve-env</code>.</p>
+<p>It creates:</p>
+<pre><code class="language-text">~/.lpd-evidence/config.json
+~/.lpd-evidence/state.json
+~/.lpd-evidence/evidence.jsonl
+</code></pre>
+<p>The built in monitor is named <code>log</code>. It watches the selected file and seals new
+bytes on the interval.</p>
+<p>The first seal usually happens at startup. Later seals happen when the interval
+passes and the file has new bytes.</p>
+<p>The extension runs while Claude Desktop is open. It is not a system service.</p>
+<h2 id="tools-exposed-to-claude">Tools exposed to Claude</h2>
+<ul>
+<li><code>lpd_monitor_list</code></li>
+<li><code>lpd_monitor_create</code></li>
+<li><code>lpd_monitor_pause</code></li>
+<li><code>lpd_monitor_resume</code></li>
+<li><code>lpd_evidence_list</code></li>
+<li><code>lpd_evidence_verify</code></li>
+<li><code>lpd_stamp_file</code></li>
+</ul>
+<p>Typical requests:</p>
+<pre><code class="language-text">Monitor the log.
+</code></pre>
+<pre><code class="language-text">Show the latest evidence.
+</code></pre>
+<pre><code class="language-text">Pause the log monitor.
+</code></pre>
+<pre><code class="language-text">Stamp this file with project name LPD Log 1.
+</code></pre>
+<h2 id="a-real-working-session">A real working session</h2>
+<p>The following is an example of the extension working with a JSON file.</p>
+<p>Monitor:</p>
+<pre><code class="language-text">Status: enabled
+Source: /home/max/Descargas/13422.jpg-pruebas-lpd/metadata-verificacion.json
+Interval: 300 seconds
+Last error: none
+Last run: 2026-12-04 11:33 UTC
+</code></pre>
+<p>Latest evidence:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Latest</th>
+<th>Previous</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Time UTC</td>
+<td>11:33:17</td>
+<td>11:28:17</td>
+</tr>
+<tr>
+<td>Range</td>
+<td>bytes 0 to 1357</td>
+<td>bytes 0 to 1343</td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td>a3f6160c ... 2d38cc0</td>
+<td>3cbae8bf ... c54c6ed</td>
+</tr>
+<tr>
+<td>Status</td>
+<td>completed, confirmed</td>
+<td>completed, confirmed</td>
+</tr>
+<tr>
+<td>Assurance</td>
+<td>N0</td>
+<td>N0</td>
+</tr>
+<tr>
+<td>Block</td>
+<td>98452336</td>
+<td>98452136</td>
+</tr>
+</tbody>
+</table>
+<p>The latest Polygon transaction started with <code>0xdeb25730</code> and the previous one
+with <code>0x68c5d182</code>. The account had 157 credits remaining.</p>
+<p>This confirms the basic flow:</p>
+<ul>
+<li>The file was read locally.</li>
+<li>The hash was sent to LPD.</li>
+<li>The batch was confirmed on Polygon.</li>
+<li>The evidence was stored locally.</li>
+</ul>
+<h2 id="project-name-behavior">Project name behavior</h2>
+<p>The session exposed three different names:</p>
+<ul>
+<li><code>${user_config.project_name}</code> in an early record.</li>
+<li><code>log de prueba</code> in a later record.</li>
+<li><code>LPD Log 1</code> in the monitor configuration.</li>
+</ul>
+<p>The cause:</p>
+<ul>
+<li>The extension form's Project name is passed to the agent through the
+  <code>LPD_EVIDENCE_PROJECT</code> environment variable.</li>
+<li>The <code>serve-env</code> mode rewrites the built in <code>log</code> monitor with the form values
+  on every launch.</li>
+<li>If the Project name field is empty, the literal placeholder
+  <code>${user_config.project_name}</code> can reach the agent and become the project name
+  of the monitor.</li>
+<li>Re-saving the monitor through the MCP tool changes the config, but the next
+  extension launch can overwrite the <code>log</code> monitor with the form value again.</li>
+</ul>
+<p>Recommended practice:</p>
+<ol>
+<li>Set Project name explicitly in the Claude Desktop form.</li>
+<li>Restart the extension or save the form again.</li>
+<li>Use the same name in the form, in <code>lpd_monitor_create</code> and in <code>lpd_stamp_file</code>.</li>
+<li>Check <code>lpd_monitor_list</code> after the restart.</li>
+</ol>
+<p>The form is the source of truth for the built in <code>log</code> monitor.</p>
+<h2 id="re-saving-a-monitor">Re-saving a monitor</h2>
+<p>Re-saving the monitor with the same name keeps its state.</p>
+<p>The state is stored by monitor name in <code>state.json</code>. Replacing the monitor
+config does not reset the offset, the chain or the last evidence ID.</p>
+<p>The session confirmed this:</p>
+<pre><code class="language-text">State: offset 1357, same chain, same last evidence ID 407a7439...
+Source, interval, batch size: unchanged
+Nothing new is sealed until the file grows
+</code></pre>
+<p>A new seal after that used the new project name.</p>
+<h2 id="why-the-last-run-does-not-change">Why the last run does not change</h2>
+<p><code>lastRun</code> is the time of the last seal or the last rotation, not the time of the
+last poll.</p>
+<p>If the file has no new bytes, the monitor is skipped and <code>lastRun</code> stays the
+same. That is expected.</p>
+<p>To force new work, append a line to the file.</p>
+<h2 id="file-editors-and-inode-changes">File editors and inode changes</h2>
+<p>The session showed this:</p>
+<ul>
+<li>The file grew by 21 bytes.</li>
+<li>The inode changed from 1359424 to 1359430.</li>
+<li>The new seal started at byte 0 and covered the whole file.</li>
+<li>The chain value changed.</li>
+</ul>
+<p>This is normal when an editor saves by writing a new file and renaming it.</p>
+<p>What the agent does:</p>
+<ul>
+<li>It compares the stored inode with the current inode.</li>
+<li>If the inode changed, or the file is smaller than the stored offset, it starts
+  at byte 0.</li>
+<li>The new batch is the whole file.</li>
+<li>The chain is recomputed from the chain stored in <code>state.json</code> and the new
+  batch hash, so the record remains part of the monitor history.</li>
+<li>The old records stay in <code>evidence.jsonl</code>.</li>
+</ul>
+<p>The byte range restarts, not the ledger of old records. The old hashes are the
+link to the previous versions.</p>
+<p>For append only logs, use a tool that appends in place, such as <code>tee -a</code> or a
+logger. Then the monitor reads only the new bytes.</p>
+<h2 id="dry-run">Dry run</h2>
+<p>A dry run hashes the file and writes an evidence record with <code>dryRun: true</code>. It
+does not call LPD, does not seal on chain and does not use credits.</p>
+<p>In the session:</p>
+<pre><code class="language-text">File: metadata-verificacion.json, 1357 bytes
+SHA-256: a3f6160c ... 2d38cc0
+No credit used
+</code></pre>
+<p>A dry run is useful to check the project name, the hash and the source before a
+real seal.</p>
+<h2 id="assurance-and-credits">Assurance and credits</h2>
+<ul>
+<li><code>api</code> mode: N0.</li>
+<li><code>mcp</code> mode: N1 when the API key has a hosted agent, typically N0 otherwise.</li>
+<li>Each real stamp uses credits.</li>
+<li>A dry run does not use credits.</li>
+<li>eIDAS is off by default. Turn on <code>Use eIDAS</code> for a qualified timestamp
+  instead of Polygon.</li>
+</ul>
+<p>In the session the assurance was N0 and the seals used Polygon. The account
+went from 157 to 156 credits after one new seal.</p>
+<h2 id="evidence">Evidence</h2>
+<p>Each record in <code>evidence.jsonl</code> includes:</p>
+<ul>
+<li>Monitor and source.</li>
+<li><code>from</code> and <code>to</code> byte offsets.</li>
+<li><code>bytes</code>, <code>sha256</code> and <code>keccak256</code>.</li>
+<li><code>chain</code>.</li>
+<li><code>projectName</code>, <code>useEidas</code> and <code>backend</code>.</li>
+<li><code>batchId</code>, <code>status</code> and <code>assurance</code>.</li>
+<li><code>txHash</code> and <code>explorerUrl</code> for Polygon.</li>
+<li><code>agentId</code>, <code>jws</code> and <code>verifyUrl</code> in N1.</li>
+<li><code>dryRun</code> when applicable.</li>
+</ul>
+<p>The latest/previous view in Claude is built from those records.</p>
+<p>To verify an N1 record, use the <code>verifyUrl</code> or <code>lpd_evidence_verify</code> with the
+evidence ID.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<h3 id="claude-desktop-cannot-connect-to-the-extension">Claude Desktop cannot connect to the extension</h3>
+<p>Check the extension logs in Claude Desktop and verify:</p>
+<ul>
+<li>Node 20 or newer is available.</li>
+<li>The Log file exists and is readable.</li>
+<li>The Data directory is empty or writable.</li>
+<li>Backend mode is <code>api</code> for a first test.</li>
+<li>The API key is set.</li>
+</ul>
+<h3 id="the-project-name-is-user_configproject_name">The project name is <code>${user_config.project_name}</code></h3>
+<p>The Project name field was empty or the app did not substitute it. Set an
+explicit name in the form, save and restart the extension.</p>
+<h3 id="the-monitor-says-enabled-but-does-not-seal">The monitor says enabled but does not seal</h3>
+<ul>
+<li>The file has no new bytes.</li>
+<li>The interval has not passed.</li>
+<li><code>lastRun</code> is the last seal, not the last poll.</li>
+<li>Append a line to test.</li>
+<li>Check <code>lastError</code> with <code>lpd_monitor_list</code>.</li>
+</ul>
+<h3 id="the-offset-went-back-to-0">The offset went back to 0</h3>
+<p>The file was rewritten and the inode changed, or the file became smaller. The
+agent starts at 0 and covers the whole file. The old evidence remains.</p>
+<h3 id="the-project-name-changed-after-a-restart">The project name changed after a restart</h3>
+<p>The extension form overwrites the built in <code>log</code> monitor on each launch. Set the
+name in the form, not only in the monitor tool.</p>
+<h3 id="n0-instead-of-n1">N0 instead of N1</h3>
+<ul>
+<li>The backend mode is <code>api</code>.</li>
+<li>The API key has no hosted agent.</li>
+<li>The agent was not linked.</li>
+</ul>
+<p>Use <code>mcp</code> mode and enroll an agent to get N1.</p>
+<h3 id="no-credits">No credits</h3>
+<p>The account has no stamp credits. Top up or use another account.</p>
+<h3 id="the-extension-says-the-package-is-unsigned">The extension says the package is unsigned</h3>
+<p>Claude Desktop may ask for confirmation. The package can be signed with
+<code>mcpb sign</code> if your distribution requires it.</p>
+<h2 id="security">Security</h2>
+<ul>
+<li>The API key is stored by Claude Desktop in its local configuration.</li>
+<li>The extension reads only the selected file.</li>
+<li>Only hashes leave the machine.</li>
+<li>The data directory contains evidence and state. Keep it private.</li>
+<li>Do not share the Claude Desktop profile if it contains the API key.</li>
+<li>Rotate the key from the LPD panel if it is exposed.</li>
+<li>Back up <code>evidence.jsonl</code>, <code>state.json</code> and the original file together.</li>
+</ul>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>The extension runs only while Claude Desktop is open.</li>
+<li>It only reads local paths.</li>
+<li>It does not read a remote server log unless the path is mounted.</li>
+<li>It is not a replacement for the server daemon.</li>
+<li>For 24/7 monitoring use the CLI server package with systemd.</li>
+<li>The <code>.mcpb</code> is Claude Desktop specific.</li>
+<li>Other MCP clients can use the CLI server with their own configuration.</li>
+<li>ChatGPT uses the remote connector, not this package.</li>
+<li>Cloud sources such as S3, CloudWatch and webhooks are not part of this
+  version.</li>
+<li>No web dashboard or alerting yet.</li>
+</ul>
+<h2 id="uninstall">Uninstall</h2>
+<ol>
+<li>Open Claude Desktop settings.</li>
+<li>Extensions.</li>
+<li>LPD Autonomous Evidence Log.</li>
+<li>Uninstall.</li>
+</ol>
+<p>The data directory is kept. Remove it if you no longer need the evidence:</p>
+<pre><code class="language-text">~/.lpd-evidence
+</code></pre>
+<h2 id="references">References</h2>
+<ul>
+<li>CLI local user guide: <code>docs/CLI-LOCAL-USER.md</code>.</li>
+<li>CLI server package: <code>lpd-autonomous-evidence-log-cli-0.1.0.zip</code>.</li>
+<li>Extension package: <code>lpd-autonomous-evidence-log-0.1.0.mcpb</code>.</li>
+</ul>
+<h2 id="the-short-version">The short version</h2>
+<ul>
+<li>Double click the <code>.mcpb</code>.</li>
+<li>Fill the form with an explicit project name.</li>
+<li>Use <code>api</code> for the first test.</li>
+<li>Check the monitor and the evidence.</li>
+<li>A real seal uses 1 credit and Polygon.</li>
+<li>The content stays local.</li>
+<li>For N1 use <code>mcp</code> and a hosted agent.</li>
+<li>For 24/7 use the CLI server, not Claude Desktop.</li>
+</ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,93 @@
+{
+  "manifest_version": "0.2",
+  "name": "lpd-autonomous-evidence-log",
+  "display_name": "LPD Autonomous Evidence Log",
+  "version": "0.1.0",
+  "description": "Seal local logs and files with LPD on a schedule. Only hashes leave the machine.",
+  "long_description": "LPD Evidence monitors a local log file, hashes each new batch and seals it with LPD. It stores the evidence locally. The content of the log never leaves the machine.",
+  "author": {
+    "name": "Stream Servers LTD",
+    "url": "https://laprueba.digital"
+  },
+  "homepage": "https://laprueba.digital",
+  "documentation": "https://laprueba.digital",
+  "support": "https://laprueba.digital",
+  "license": "MIT",
+  "keywords": [
+    "lpd",
+    "timestamp",
+    "evidence",
+    "logs",
+    "agents"
+  ],
+  "server": {
+    "type": "node",
+    "entry_point": "dist/agent.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/dist/agent.mjs",
+        "serve-env"
+      ],
+      "env": {
+        "LPD_API_KEY": "${user_config.api_key}",
+        "LPD_EVIDENCE_LOG": "${user_config.log_path}",
+        "LPD_EVIDENCE_INTERVAL": "${user_config.interval_seconds}",
+        "LPD_EVIDENCE_PROJECT": "${user_config.project_name}",
+        "LPD_EVIDENCE_BACKEND": "${user_config.backend_mode}",
+        "LPD_EVIDENCE_EIDAS": "${user_config.use_eidas}",
+        "LPD_EVIDENCE_DATA": "${user_config.data_dir}"
+      }
+    }
+  },
+  "user_config": {
+    "api_key": {
+      "type": "string",
+      "title": "LPD API key",
+      "description": "API key of your LPD account. It is stored locally by Claude Desktop.",
+      "required": true,
+      "sensitive": true
+    },
+    "log_path": {
+      "type": "file",
+      "title": "Log file",
+      "description": "File to hash and seal. The content stays on this machine.",
+      "required": true
+    },
+    "interval_seconds": {
+      "type": "number",
+      "title": "Interval (seconds)",
+      "description": "How often to seal new bytes. Minimum 10 seconds.",
+      "default": 300,
+      "min": 10,
+      "required": false
+    },
+    "project_name": {
+      "type": "string",
+      "title": "Project name",
+      "description": "Name shown in LPD. Defaults to the log file name.",
+      "required": false
+    },
+    "backend_mode": {
+      "type": "string",
+      "title": "Backend mode",
+      "description": "mcp uses your hosted agent and seals N1. api seals N0 directly.",
+      "default": "mcp",
+      "required": false
+    },
+    "use_eidas": {
+      "type": "boolean",
+      "title": "Use eIDAS",
+      "description": "Use a qualified timestamp instead of Polygon.",
+      "default": false,
+      "required": false
+    },
+    "data_dir": {
+      "type": "directory",
+      "title": "Data directory",
+      "description": "Where state and evidence are stored. Defaults to ~/.lpd-evidence.",
+      "required": false
+    }
+  },
+  "icon": "icon.png"
+}

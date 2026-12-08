@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "lpd-evidence": {
+      "command": "node",
+      "args": [
+        "/opt/lpd-autonomous-evidence-log-cli/dist/agent.mjs",
+        "serve",
+        "--config",
+        "/etc/lpd-autonomous-evidence-log-cli/config.json"
+      ],
+      "env": {
+        "LPD_API_KEY": "pon_aqui_la_clave_o_usa_el_entorno"
+      }
+    }
+  }
+}
